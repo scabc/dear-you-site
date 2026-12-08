@@ -125,7 +125,7 @@ body[data-scene=tree]{background:#040306}
   </div></div></div><button id="open-btn" class="card-open-toggle" aria-expanded="false">打开贺卡</button></section>
 </main>
 <nav class="dock" aria-label="作品与编辑"><div class="scene-tabs"><button data-scene="card" aria-pressed="false">贺卡</button><button data-scene="tree" aria-pressed="true">圣诞树</button></div><span class="dock-divider" aria-hidden="true"></span><button id="edit-btn" aria-expanded="false" aria-controls="editor">编辑</button><button id="save-menu-btn" popovertarget="save-menu">保存</button></nav>
-<div id="save-menu" class="save-menu" popover><button id="gift-btn">赠送版 <span>HTML</span></button><button id="draft-btn">可编辑副本 <span>HTML</span></button><button id="png-btn">保存图片 <span>PNG</span></button><button id="export-style-btn">保存树的样式 <span>JSON</span></button><label for="import-style" class="menu-file">导入树的样式 <span>JSON</span><input id="import-style" type="file" accept="application/json,.json"></label></div>
+<div id="save-menu" class="save-menu" popover><button id="gift-btn">赠送版 <span>HTML</span></button><button id="share-link-btn">分享链接 <span>URL</span></button><button id="draft-btn">可编辑副本 <span>HTML</span></button><button id="png-btn">保存图片 <span>PNG</span></button><button id="export-style-btn">保存树的样式 <span>JSON</span></button><label for="import-style" class="menu-file">导入树的样式 <span>JSON</span><input id="import-style" type="file" accept="application/json,.json"></label></div>
 <aside id="editor" class="editor editor--tabs" aria-label="编辑选项" hidden><div class="editor-heading"><h2>编辑</h2><button id="editor-close" aria-label="收起编辑器">收起</button></div><div class="tabs" role="tablist" aria-label="编辑内容"><button id="tab-card" role="tab" data-tab="card" aria-selected="true" aria-controls="panel-card">贺卡</button><button id="tab-tree" role="tab" data-tab="tree" aria-selected="false" aria-controls="panel-tree" tabindex="-1">场景</button><button id="tab-photos" role="tab" data-tab="photos" aria-selected="false" aria-controls="panel-photos" tabindex="-1">照片 <span id="photo-count">0</span></button></div>
 <div class="editor-panels">
 <section id="panel-card" class="panel" role="tabpanel" aria-labelledby="tab-card"><div class="art-choices"><button data-cover="winter-moonlight" aria-pressed="false"><img data-art-thumb="winter-moonlight" alt="冬夜月光"><span>冬夜月光</span></button><button data-cover="forest-letter" aria-pressed="true"><img data-art-thumb="forest-letter" alt="森林来信"><span>森林来信</span></button><button data-cover="gift-atelier" aria-pressed="false"><img data-art-thumb="gift-atelier" alt="礼物工坊"><span>礼物工坊</span></button><button data-cover="snow-town" aria-pressed="false"><img data-art-thumb="snow-town" alt="雪镇"><span>雪镇</span></button></div>
@@ -4892,17 +4892,20 @@ if(texture2D(uWindowMask,vWindowUv).g<.25)discard;`)},v.customProgramCacheKey=()
   let seed={},artData={layouts:{},files:{}};
   try{seed=JSON.parse($('card-data').textContent);}catch{}
   try{artData=JSON.parse($('art-data').textContent);}catch{}
-  const gift=seed.mode==='gift',storageKey='winter-letter:'+String(seed.draftId||'winter-letter-v6').slice(0,100);
+  const unb64url=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return decodeURIComponent(escape(atob(s)));};
+  const b64url=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  let sharedState=null;try{const m=/#s=([A-Za-z0-9_-]+)/.exec(location.hash);if(m)sharedState=JSON.parse(unb64url(m[1]));}catch{}
+  const gift=seed.mode==='gift',sharedGift=!!sharedState,storageKey='winter-letter:'+String(seed.draftId||'winter-letter-v6').slice(0,100);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)'),mobile=matchMedia('(max-width: 767px)');
-  let state=C.normalize(seed.state),scene='tree',cardOpen=false,viewing=gift,editorOpen=false,saveTimer,toastTimer,undoAction;
+  let state=C.normalize(sharedState||seed.state),scene='tree',cardOpen=false,viewing=gift||sharedGift,editorOpen=false,saveTimer,toastTimer,undoAction;
   let photoImages=[],photoVersion=0,photoIndex=0,storageProblem=false,artKey='',artPointer={x:0,y:0,tx:0,ty:0};
   const hinge={x:0,v:0},coverCanvas=$('cover-canvas'),coverCtx=coverCanvas.getContext('2d');
   let coverW=400,coverH=560,lastFrame=0;
-  if(!gift)try{const saved=localStorage.getItem(storageKey);if(saved)state=C.normalize(JSON.parse(saved));else if(seed.draftId==='winter-letter-v6'){const previous=localStorage.getItem('winter-letter:winter-letter-v4')||localStorage.getItem('winter-letter:winter-letter-v2');if(previous)state={...C.normalize(JSON.parse(previous)),...C.referenceTreeDefaults};}}catch{storageProblem=true;}
+  if(!gift&&!sharedGift)try{const saved=localStorage.getItem(storageKey);if(saved)state=C.normalize(JSON.parse(saved));else if(seed.draftId==='winter-letter-v6'){const previous=localStorage.getItem('winter-letter:winter-letter-v4')||localStorage.getItem('winter-letter:winter-letter-v2');if(previous)state={...C.normalize(JSON.parse(previous)),...C.referenceTreeDefaults};}}catch{storageProblem=true;}
   // Old drafts inherited music:false before an explicit mute preference existed.
   // Migrate that default once while preserving subsequent choices and exports.
   const musicChoiceKey=storageKey+':music-choice';
-  if(!gift){state.music=typeof seed.musicPreference==='boolean'?seed.musicPreference:C.defaults.music;try{const choice=localStorage.getItem(musicChoiceKey);if(choice==='on'||choice==='off')state.music=choice==='on';}catch{}}
+  if(!gift&&!sharedGift){state.music=typeof seed.musicPreference==='boolean'?seed.musicPreference:C.defaults.music;try{const choice=localStorage.getItem(musicChoiceKey);if(choice==='on'||choice==='off')state.music=choice==='on';}catch{}}
   const fileSave=new WinterGL.FileSave();
   const colorPicker=new WinterGL.ColorPicker();
   const viewport=new WinterGL.ViewportLayout();
@@ -4920,7 +4923,7 @@ if(texture2D(uWindowMask,vWindowUv).g<.25)discard;`)},v.customProgramCacheKey=()
   function progress(t){const alpha=tree.ease((t-8.7)/1.7);$('tree-letter').style.opacity=alpha;$('tree-letter').setAttribute('aria-hidden',String(alpha===0));$('begin-btn').hidden=tree.started||viewing;}
   function notice(text,undo){clearTimeout(toastTimer);$('toast-text').textContent=text;$('toast').hidden=false;$('toast-undo').hidden=!undo;undoAction=undo;toastTimer=setTimeout(()=>{$('toast').hidden=true;undoAction=null;},undo?8000:3800);}
   $('toast-undo').onclick=()=>{const f=undoAction;$('toast').hidden=true;undoAction=null;if(f)f();};
-  function saveSoon(){if(gift)return;clearTimeout(saveTimer);$('save-status').textContent='正在保存';saveTimer=setTimeout(()=>{try{localStorage.setItem(storageKey,JSON.stringify(state));storageProblem=false;$('save-status').textContent='已保存在本机';}catch{storageProblem=true;$('save-status').textContent='请下载可编辑副本';}},450);}
+  function saveSoon(){if(gift||sharedGift)return;clearTimeout(saveTimer);$('save-status').textContent='正在保存';saveTimer=setTimeout(()=>{try{localStorage.setItem(storageKey,JSON.stringify(state));storageProblem=false;$('save-status').textContent='已保存在本机';}catch{storageProblem=true;$('save-status').textContent='请下载可编辑副本';}},450);}
   function fillFields(){for(const el of document.querySelectorAll('[data-field]')){const key=el.dataset.field;if(el.type==='checkbox')el.checked=state[key];else el.value=state[key];}colorPicker.sync();syncText();}
   function syncText(){
     $('cover-title').textContent=state.title;$('cover-recipient').textContent=state.recipient;
@@ -4939,7 +4942,7 @@ if(texture2D(uWindowMask,vWindowUv).g<.25)discard;`)},v.customProgramCacheKey=()
     for(const b of document.querySelectorAll('button[data-scene]'))b.setAttribute('aria-pressed',String(b.dataset.scene===value));requestAnimationFrame(()=>{if(value==='tree')tree.resize();else resizeCard();});}
   function setEditor(value){editorOpen=value&&!viewing;$('editor').hidden=!editorOpen;document.body.classList.toggle('editing',editorOpen);$('edit-btn').setAttribute('aria-expanded',String(editorOpen));if(editorOpen&&scene==='tree')tree.seek(12);requestAnimationFrame(()=>{tree.resize();resizeCard();});}
   const clearScreen=new WinterGL.ClearScreen(()=>{setEditor(false);if($('save-menu').matches(':popover-open'))$('save-menu').hidePopover();});
-  function setViewing(value){viewing=value;document.body.classList.toggle('preview-mode',viewing&&!gift);$('exit-preview').hidden=gift||!viewing;$('preview-btn').hidden=viewing;setEditor(false);if(viewing){tree.started=false;tree.elapsed=0;tree.dirty=true;progress(0);giftFlow.start();}else{giftFlow.cancel();setScene('tree');tree.start(true);}}
+  function setViewing(value){viewing=value;document.body.classList.toggle('preview-mode',viewing&&!gift&&!sharedGift);$('exit-preview').hidden=gift||sharedGift||!viewing;$('preview-btn').hidden=viewing;setEditor(false);if(viewing){tree.started=false;tree.elapsed=0;tree.dirty=true;progress(0);giftFlow.start();}else{giftFlow.cancel();setScene('tree');tree.start(true);}}
   function startTree(lineStart=false){tree.paused=reduced.matches;$('pause-btn').textContent=tree.paused?'继续':'暂停';$('pause-btn').setAttribute('aria-pressed',String(tree.paused));tree.start(reduced.matches);if(lineStart===true&&!reduced.matches){tree.seek(.5,0);tree.render?.();}if(state.music)startMusic();}
   $('begin-btn').onclick=startTree;$('replay-btn').onclick=startTree;
   $('pause-btn').onclick=()=>{tree.paused=!tree.paused;$('pause-btn').textContent=tree.paused?'继续':'暂停';$('pause-btn').setAttribute('aria-pressed',String(tree.paused));tree.dirty=true;};
@@ -4989,6 +4992,7 @@ if(texture2D(uWindowMask,vWindowUv).g<.25)discard;`)},v.customProgramCacheKey=()
   function saveHTML(mode){try{const result=download(new Blob([exportHTML(mode)],{type:'text/html;charset=utf-8'}),filename(mode==='gift'?'圣诞来信':'圣诞来信-可编辑','html'));notice(result.message);}catch{notice('保存失败，请重试');}}
   $('gift-btn').onclick=()=>{saveHTML('gift');$('save-menu').hidePopover();};$('draft-btn').onclick=()=>{saveHTML('editor');$('save-menu').hidePopover();};
   $('export-style-btn').onclick=()=>{const payload={format:'winter-letter-tree',version:1,tree:C.treeStyle(state)};download(new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}),'圣诞树样式.json');notice('已请求下载样式文件');$('save-menu').hidePopover();};
+  $('share-link-btn').onclick=async()=>{const url=location.origin+location.pathname+'#s='+b64url(JSON.stringify(C.normalize({...state,photos:[]})));try{await navigator.clipboard.writeText(url);notice(state.photos.length?'已复制分享链接（不含照片）':'已复制分享链接');}catch{notice('复制失败，请手动复制地址栏链接');}$('save-menu').hidePopover();};
   $('import-style').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{if(f.size>100000)throw new Error('样式文件过大');const style=C.parseStyle(await f.text());if(!style)throw new Error('不是可识别的圣诞树样式文件');const previous=C.treeStyle(state);Object.assign(state,style);fillFields();changed();setScene('tree');tree.seek(12);notice('样式已导入',()=>{Object.assign(state,previous);fillFields();changed();});$('save-menu').hidePopover();}catch(err){notice(err.message);}finally{e.target.value='';}});
   function wrapText(ctx,text,width){const lines=[];for(const p of text.split('\n')){let line='';for(const ch of Array.from(p)){if(line&&ctx.measureText(line+ch).width>width){lines.push(line);line=ch;}else line+=ch;}lines.push(line);}return lines;}
   function textBlock(ctx,text,x,y,width,size,lineHeight,color,maxHeight=Infinity,font='"KaiTi","STKaiti",serif'){let lines;while(size>=11){ctx.font=`${size}px ${font}`;lines=wrapText(ctx,text,width);if(lines.length*size*lineHeight<=maxHeight)break;size--;}if(size<11)throw new Error('换行较多，请保存 HTML 保留完整文字');ctx.fillStyle=color;ctx.textAlign='left';ctx.textBaseline='top';lines.forEach((line,i)=>ctx.fillText(line,x,y+i*size*lineHeight));return lines.length*size*lineHeight;}
@@ -5012,10 +5016,10 @@ if(texture2D(uWindowMask,vWindowUv).g<.25)discard;`)},v.customProgramCacheKey=()
   document.addEventListener('visibilitychange',()=>{tree.last=0;lastFrame=0;if(document.hidden)stopMusic();else if(state.music)startMusic();});
   $('credits-btn').onclick=()=>$('credits-dialog').showModal();$('credits-close').onclick=()=>$('credits-dialog').close();try{$('license-text').textContent=JSON.parse($('license-data').textContent);}catch{}
   mobile.addEventListener('change',()=>{hinge.x=cardOpen?Math.PI:0;hinge.v=0;applyBook();tree.resize();resizeCard();});reduced.addEventListener('change',()=>{if(reduced.matches){tree.paused=true;if(tree.started)tree.seek(12);hinge.x=cardOpen?Math.PI:0;hinge.v=0;}});
-  window.addEventListener('beforeunload',()=>{if(!gift)try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}});
-  document.body.classList.toggle('gift-mode',gift);if(gift){$('gift-btn').hidden=true;$('draft-btn').hidden=true;$('export-style-btn').hidden=true;document.querySelector('.menu-file').hidden=true;}
-  fillFields();renderPhotos();loadPhotos();setScene('tree');setCardOpen(false,true);if(gift)setViewing(true);$('save-status').textContent=storageProblem?'请下载可编辑副本':'已保存在本机';progress(0);requestAnimationFrame(frame);
-  if(!gift)tree.start(true);
+  window.addEventListener('beforeunload',()=>{if(!gift&&!sharedGift)try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}});
+  document.body.classList.toggle('gift-mode',gift||sharedGift);if(gift||sharedGift){$('gift-btn').hidden=true;$('draft-btn').hidden=true;$('export-style-btn').hidden=true;$('share-link-btn').hidden=true;document.querySelector('.menu-file').hidden=true;}
+  fillFields();renderPhotos();loadPhotos();setScene('tree');setCardOpen(false,true);if(gift||sharedGift)setViewing(true);$('save-status').textContent=storageProblem?'请下载可编辑副本':'已保存在本机';progress(0);requestAnimationFrame(frame);
+  if(!gift&&!sharedGift)tree.start(true);
   syncSound();startMusic();
   Object.defineProperty(window,'WinterLetter',{value:{getState:()=>structuredClone(state),exportHTML,getStats:()=>({scene,editorOpen,open:cardOpen,viewing,giftFlow:giftFlow?.getStats(),paused:tree.paused,elapsed:tree.elapsed,save:fileSave.getStats(),music:{enabled:state.music,playing:!!musicTimer&&audio?.state==='running',context:audio?.state||'unavailable'},viewport:viewport.getStats(),photoCount:photoImages.filter(Boolean).length,photoUpload:photoUpload.getStats(),storageProblem,pointCount:tree.points.length,treeRender:tree.getStats?.()||{renderer:'Canvas2D'},cardRender:cardHost?.getStats()}),seek:(t,clock)=>tree.seek(t,clock)},writable:false});
 })();
